@@ -298,6 +298,26 @@
   box-shadow: 0 3px 8px #7356db2b;
 }
 
+.install-app-button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  color: #6042c9;
+  background: #f7f5ff;
+  border: 1px solid #e6e0ff;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.install-app-button:hover {
+  background: #ece8ff;
+}
+
 .connect-button:hover,
 .save-settings:hover {
   background: #6042c9;
@@ -2033,9 +2053,21 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 700px) {
+  .sidebar {
+    display: none;
+  }
+
+  .main-content {
+    margin-left: 0;
+  }
+
   .topbar {
     height: 58px;
     padding: 0 16px;
+  }
+
+  .topbar-actions {
+    gap: 7px;
   }
 
   .connection-state,
@@ -2046,7 +2078,15 @@ tbody tr:last-child td {
   }
 
   .connect-button {
+    min-height: 40px;
     padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .install-app-button {
+    min-height: 40px;
+    gap: 5px;
+    padding: 7px 8px;
     font-size: 9px;
   }
 
@@ -2139,17 +2179,27 @@ tbody tr:last-child td {
     flex-direction: column;
     gap: 7px;
   }
+
+  .connection-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .connection-field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .mode-option,
+  .modal-actions button,
+  .ping-button {
+    min-height: 42px;
+  }
 }
 
 @media (max-width: 390px) {
-  .sidebar {
-    width: 54px;
-  }
-
-  .main-content {
-    margin-left: 54px;
-  }
-
   .page-wrap {
     width: calc(100% - 20px);
   }

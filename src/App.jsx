@@ -4,6 +4,11 @@ import './App.css'
 const defaultSymbols = ['EURUSD', 'GBPUSD', 'XAUUSD', 'USDJPY']
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1']
 
+function getDefaultApiUrl() {
+  const isLocalPage = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  return isLocalPage ? 'http://127.0.0.1:8000' : ''
+}
+
 function formatCurrency(value, currency = 'USD') {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(value)
@@ -69,6 +74,7 @@ function Icon({ name, size = 18 }) {
     shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
     pulse: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
     plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
+    download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>,
     close: <><path d="m18 6-12 12" /><path d="m6 6 12 12" /></>,
     eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
     eyeOff: <><path d="m3 3 18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.3 4.3" /><path d="M6.6 6.6C3.8 8.5 2 12 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.4-1.5" /></>,
@@ -205,13 +211,16 @@ function App() {
   const [showConnectionDialog, setShowConnectionDialog] = useState(false)
   const [notice, setNotice] = useState('')
   const [tradeCount, setTradeCount] = useState('3')
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null)
+  const [isWindowsPlatform, setIsWindowsPlatform] = useState(false)
+  const [isAppInstalled, setIsAppInstalled] = useState(false)
 
   const [watchedSymbols, setWatchedSymbols] = useState(defaultSymbols)
   const [customSymbolInput, setCustomSymbolInput] = useState('')
   const [symbol, setSymbol] = useState('EURUSD')
   const [timeframe, setTimeframe] = useState('H1')
 
-  const [apiUrl, setApiUrl] = useState('http://127.0.0.1:8000')
+  const [apiUrl, setApiUrl] = useState(getDefaultApiUrl)
   const [apiToken, setApiToken] = useState('')
 
   const [bridgeHealth, setBridgeHealth] = useState(null)
@@ -223,6 +232,54 @@ function App() {
   function notify(message) {
     setNotice(message)
     window.setTimeout(() => setNotice(''), 4000)
+  }
+
+  useEffect(() => {
+    const platform = window.navigator.userAgentData?.platform
+      ?? window.navigator.platform
+      ?? window.navigator.userAgent
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || window.navigator.standalone === true
+    setIsWindowsPlatform(/windows|win32|win64/i.test(platform))
+    setIsAppInstalled(standalone)
+
+    const handleInstallPrompt = (event) => {
+      event.preventDefault()
+      setDeferredInstallPrompt(event)
+    }
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true)
+      setDeferredInstallPrompt(null)
+      setNotice('TradePilot đã được cài đặt trên Windows.')
+      window.setTimeout(() => setNotice(''), 4000)
+    }
+
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
+  }, [])
+
+  async function installWindowsApp() {
+    if (!deferredInstallPrompt) {
+      notify('Trong Edge: mở menu ⋯ → Apps → Install this site as an app. Trong Chrome: menu ⋮ → Save and share → Install page as app.')
+      return
+    }
+
+    try {
+      await deferredInstallPrompt.prompt()
+      const { outcome } = await deferredInstallPrompt.userChoice
+      setDeferredInstallPrompt(null)
+      if (outcome === 'accepted') {
+        setIsAppInstalled(true)
+        notify('Đang cài TradePilot trên Windows.')
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi không xác định.'
+      notify(`Không mở được trình cài PWA: ${message}`)
+    }
   }
 
   function selectMode(mode) {
@@ -438,6 +495,14 @@ function App() {
   function addSymbolToWatchlist(nextSymbol) {
     const clean = nextSymbol.trim().toUpperCase()
     if (!clean) return
+    if (!/^[A-Z0-9._-]{1,32}$/.test(clean)) {
+      notify('Mã chỉ được chứa chữ cái, số, dấu chấm, gạch dưới hoặc gạch nối.')
+      return
+    }
+    if (!watchedSymbols.includes(clean) && watchedSymbols.length >= 20) {
+      notify('Danh sách theo dõi tối đa 20 mã.')
+      return
+    }
     setWatchedSymbols((prev) => (prev.includes(clean) ? prev : [...prev, clean]))
     setSymbol(clean)
     setCustomSymbolInput('')
@@ -537,6 +602,17 @@ function App() {
                 ? `MT5 ${mt5Data.account.mode.toUpperCase()} #${mt5Data.account.login} · LIVE`
                 : 'Chưa kết nối EA MT5'}
             </div>
+            {isWindowsPlatform && !isAppInstalled && (
+              <button
+                type="button"
+                className="install-app-button"
+                onClick={installWindowsApp}
+                aria-label="Cài TradePilot trên Windows"
+              >
+                <Icon name="download" size={14} />
+                {deferredInstallPrompt ? 'Cài ứng dụng' : 'Cài trên Windows'}
+              </button>
+            )}
             {isConnected && (
               <button className="disconnect-button" onClick={disconnectMt5}>Ngắt dashboard</button>
             )}
@@ -697,7 +773,9 @@ function App() {
                 <div className="active-symbol-title">
                   <span className="symbol-badge">{symbol}</span>
                   <div>
-                    <strong>{activeQuote?.description || `${symbol} · Dữ liệu thị trường thực tế`}</strong>
+                    <strong>{activeQuote?.available
+                      ? (activeQuote.description || symbol)
+                      : `${symbol} · Chờ dữ liệu MT5`}</strong>
                     <small>
                       {activeQuote?.available
                         ? `Bid ${formatPrice(activeQuote.bid, activeQuote.digits)} · Ask ${formatPrice(activeQuote.ask, activeQuote.digits)} · Spread ${activeQuote.spread_points ?? 0} points`
@@ -884,7 +962,7 @@ function App() {
                   required
                   value={apiUrl}
                   onChange={(event) => setApiUrl(event.target.value)}
-                  placeholder="http://127.0.0.1:8000"
+                  placeholder="https://mac-name.tailnet.ts.net"
                 />
                 <button type="button" className="ping-button" onClick={() => checkBridgeHealth(apiUrl)}>
                   Kiểm tra
